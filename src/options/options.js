@@ -1,5 +1,5 @@
 import { mountShell } from '../lib/nav.js';
-import { PROVIDERS, getAiSettings, listModels, pickDefaultModel } from '../lib/ai.js';
+import { PROVIDERS, getAiSettings, listModels, pickDefaultModel, normalizeBaseUrl, originFor } from '../lib/ai.js';
 import { detectServer, cleanUrl, LOCAL_DEFAULT_URL, DEFAULT_MAX_CTX } from '../lib/local-ai.js';
 import { SUPPORT_URL, SUPPORT_LABEL } from '../lib/support.js';
 import { summarizeBackup } from '../lib/storage-admin.js';
@@ -19,6 +19,25 @@ let settings;
 
 const save = () => chrome.storage.local.set({ ai: settings });
 
+// The host pattern(s) the current provider needs. Custom derives its one from
+// the URL the user entered; built-in providers list theirs in PROVIDERS.
+function providerOrigins(provider) {
+  if (provider !== 'custom') return PROVIDERS[provider].origins;
+  try {
+    return settings.custom?.url ? [originFor(normalizeBaseUrl(settings.custom.url))] : [];
+  } catch {
+    return [];
+  }
+}
+
+const customHost = (url) => {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
+};
+
 function message(text, kind = '') {
   $('ai-msg').className = `msg ${kind}`;
   $('ai-msg').textContent = text;
@@ -34,22 +53,36 @@ async function showProvider() {
   const p = settings.provider;
   const info = PROVIDERS[p];
   const local = p === 'local';
+  const custom = p === 'custom';
   $('provider-privacy').textContent = info.privacy ?? '';
   $('provider-privacy').hidden = !info.privacy;
   $('local-fields').hidden = !local;
   $('local-advanced').hidden = !local;
-  $('key-field').hidden = !!info.keyless || !!info.manual;
-  $('disconnect').textContent = local ? 'Disconnect' : 'Remove key';
+  $('custom-fields').hidden = !custom;
+  $('key-field').hidden = !!info.keyless;
+  $('key-label').textContent = info.keyOptional ? 'API key (optional)' : 'API key';
+  $('key-link').hidden = !info.keyUrl;
+  $('disconnect').textContent = local || custom ? 'Disconnect' : 'Remove key';
   if (local) return showLocal();
   $('key-link').href = info.keyUrl;
+  $('custom-url').value = custom ? settings.custom?.url ?? '' : '';
   $('key').value = '';
   const saved = settings.keys[p];
   $('key').placeholder = saved ? `Saved (••••${saved.slice(-4)}). Paste a new key to replace it.` : info.keyHint;
   $('model').value = settings.models[p] ?? '';
   fillModels(info.suggested.map((id) => ({ id, label: id })));
-  const granted = await chrome.permissions.contains({ origins: info.origins });
-  if (saved && granted) message(`Connected to ${info.label}.`, 'ok');
-  else if (saved) message('Click Connect to allow the extension to reach this provider.');
+  const origins = providerOrigins(p);
+  const granted = origins.length ? await chrome.permissions.contains({ origins }) : false;
+  if (custom && !settings.custom?.url) message('Enter the server\'s base URL and click Connect.');
+  else if (custom && granted) {
+    message(
+      settings.models.custom
+        ? `Connected to ${customHost(settings.custom.url)}.`
+        : `Allowed ${customHost(settings.custom.url)}. Type the model name below.`,
+      settings.models.custom ? 'ok' : '',
+    );
+  } else if (granted && saved) message(`Connected to ${info.label}.`, 'ok');
+  else if (custom ? settings.custom?.url : saved) message('Click Connect to allow the extension to reach this provider.');
   else message('');
 }
 
@@ -117,23 +150,52 @@ $('provider').addEventListener('change', async (e) => {
 
 $('connect').addEventListener('click', async () => {
   const p = settings.provider;
-  const key = $('key').value.trim() || settings.keys[p];
-  if (!key) return message('Paste an API key first.', 'err');
+  const info = PROVIDERS[p];
+  const key = $('key').value.trim() || settings.keys[p] || '';
+  if (!key && !info.keyOptional) return message('Paste an API key first.', 'err');
+
+  let baseUrl = '';
+  if (p === 'custom') {
+    try {
+      baseUrl = normalizeBaseUrl($('custom-url').value);
+    } catch (err) {
+      return message(err.message, 'err');
+    }
+  }
+  const origins = p === 'custom' ? [originFor(baseUrl)] : info.origins;
   // Must be the first await so it still counts as a user gesture.
-  const granted = await chrome.permissions.request({ origins: PROVIDERS[p].origins });
+  const granted = await chrome.permissions.request({ origins });
   if (!granted) return message('Permission is needed to contact the provider.', 'err');
-  message('Checking key…');
+  message(p === 'custom' ? 'Checking the server…' : 'Checking key…');
+
+  let models = [];
+  let warning = '';
   try {
-    const models = await listModels(p, key);
-    fillModels(models);
-    settings.keys[p] = key;
-    if (!settings.models[p] || !models.some((m) => m.id === settings.models[p])) {
+    models = await listModels(p, key, { baseUrl });
+  } catch (err) {
+    // Some OpenAI-compatible servers don't implement /models. Keep the URL
+    // and let the user type a model rather than failing the whole setup.
+    if (p !== 'custom') return message(err.message, 'err');
+    warning = `Saved the server, but couldn't list models (${err.message}). Type the model name below if you know it.`;
+  }
+
+  try {
+    if (models.length) fillModels(models);
+    if (key) settings.keys[p] = key;
+    else delete settings.keys[p];
+    if (p === 'custom') {
+      const old = providerOrigins('custom');
+      if (old.length && old[0] !== origins[0]) await chrome.permissions.remove({ origins: old }).catch(() => {});
+      settings.custom = { url: baseUrl };
+    }
+    if (models.length && (!settings.models[p] || !models.some((m) => m.id === settings.models[p]))) {
       settings.models[p] = pickDefaultModel(p, models);
     }
     await save();
     $('key').value = '';
     await showProvider();
-    message(`Connected. ${models.length} models available; using ${settings.models[p]}.`, 'ok');
+    if (warning) return message(warning);
+    message(`Connected. ${models.length} model${models.length === 1 ? '' : 's'} available; using ${settings.models[p]}.`, 'ok');
   } catch (err) {
     message(err.message, 'err');
   }
@@ -151,10 +213,15 @@ $('niche').addEventListener('change', async (e) => {
 
 $('disconnect').addEventListener('click', async () => {
   const p = settings.provider;
+  const origins = providerOrigins(p);
   delete settings.keys[p];
   if (p === 'local') delete settings.local;
+  if (p === 'custom') {
+    delete settings.custom;
+    delete settings.models.custom;
+  }
   await save();
-  await chrome.permissions.remove({ origins: PROVIDERS[p].origins }).catch(() => {});
+  if (origins.length) await chrome.permissions.remove({ origins }).catch(() => {});
   showProvider();
 });
 

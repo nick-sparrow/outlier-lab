@@ -38,6 +38,27 @@ export const PROVIDERS = {
     origins: ['https://openrouter.ai/*'],
     suggested: ['google/gemini-flash-latest', 'google/gemini-3.6-flash', 'openai/gpt-5.4-mini', 'anthropic/claude-sonnet-5.5'],
   },
+  // A preset for NanoGPT's OpenAI-compatible API (the custom provider below also works for it).
+  nanogpt: {
+    label: 'NanoGPT',
+    keyUrl: 'https://nano-gpt.com/api',
+    keyHint: 'Your NanoGPT API key',
+    privacy: 'NanoGPT routes each request to the host behind the model. Some models may log your prompts or train on them; check the model\'s page before sending anything sensitive.',
+    origins: ['https://api.nano-gpt.com/*'],
+    baseUrl: 'https://api.nano-gpt.com/api/v1',
+    suggested: ['z-ai/glm-5.3', 'anthropic/claude-sonnet-5.5', 'openai/gpt-6.1-sol', 'google/gemini-flash-latest'],
+  },
+  // Any other OpenAI-compatible API the user enters. HTTPS only; a server on
+  // this computer belongs under `local` instead.
+  custom: {
+    label: 'Custom (OpenAI-compatible)',
+    keyOptional: true,
+    privacy: 'Prompts go to the server you enter, under that host\'s terms. Keep it on HTTPS unless it runs on your own network.',
+    keyUrl: '',
+    keyHint: 'Optional: paste a key if the server needs one',
+    origins: [],
+    suggested: [],
+  },
   // Ollama, LM Studio or another server on this computer (local-ai.js). No key.
   local: {
     label: 'Local AI (Ollama, LM Studio…)',
@@ -52,19 +73,65 @@ export const PROVIDERS = {
 
 export class AiError extends Error {}
 
+/**
+ * The base URL of an OpenAI-compatible API, cleaned. HTTPS only (a local
+ * server belongs under Local AI), no credentials, no query or hash. The path
+ * is kept: https://api.nano-gpt.com/api/v1 stays as it is.
+ */
+export function normalizeBaseUrl(input) {
+  let u;
+  try {
+    u = new URL(String(input ?? '').trim());
+  } catch {
+    throw new AiError('That isn\'t a web address. Use the full base URL, like https://api.nano-gpt.com/api/v1.');
+  }
+  if (u.protocol !== 'https:') throw new AiError('Custom providers must use https://. For a server on this computer, use Local AI.');
+  if (u.username || u.password) throw new AiError('Remove the username and password from the URL.');
+  return `${u.origin}${u.pathname.replace(/\/+$/, '')}`;
+}
+
+/** The Chrome host-permission pattern for a base URL's host. */
+export const originFor = (baseUrl) => `${new URL(baseUrl).origin}/*`;
+
+/** The OpenAI-compatible base URL for a provider (custom: from settings). */
+function baseFor(provider, { baseUrl } = {}) {
+  const base = provider === 'custom' ? baseUrl : PROVIDERS[provider]?.baseUrl;
+  if (!base) throw new AiError('Enter the server\'s base URL first.');
+  return normalizeBaseUrl(base);
+}
+
+const endpoint = (base, path) => new URL(path, `${base}/`).toString();
+
 export async function getAiSettings() {
   const { ai = {} } = await chrome.storage.local.get('ai');
-  return { provider: 'gemini', keys: {}, models: {}, niche: '', ...ai };
+  return { provider: 'gemini', keys: {}, models: {}, niche: '', custom: {}, ...ai };
 }
 
 // Settings for the active provider, or null if AI isn't set up.
 export async function activeAi() {
   const s = await getAiSettings();
-  if (!PROVIDERS[s.provider]) return null;
-  const key = PROVIDERS[s.provider].keyless ? 'local' : s.keys[s.provider];
+  const info = PROVIDERS[s.provider];
+  if (!info) return null;
   const model = s.models[s.provider];
-  if (!key || !model) return null;
-  const granted = await chrome.permissions.contains({ origins: PROVIDERS[s.provider].origins });
+  if (!model) return null;
+
+  if (s.provider === 'custom') {
+    if (!s.custom?.url) return null;
+    let baseUrl;
+    try {
+      baseUrl = normalizeBaseUrl(s.custom.url);
+    } catch {
+      return null;
+    }
+    const granted = await chrome.permissions.contains({ origins: [originFor(baseUrl)] });
+    if (!granted) return null;
+    // No key is fine: the server may not need one.
+    return { provider: 'custom', key: s.keys.custom ?? '', model, niche: s.niche, baseUrl };
+  }
+
+  const key = info.keyless ? 'local' : s.keys[s.provider];
+  if (!key) return null;
+  const granted = await chrome.permissions.contains({ origins: info.origins });
   return granted ? { provider: s.provider, key, model, niche: s.niche, ...(s.provider === 'local' ? { local: s.local ?? {} } : {}) } : null;
 }
 
@@ -102,8 +169,12 @@ const ANTHROPIC_HEADERS = (key) => ({
 // Models whose refusals can be retried server-side on another model.
 const ANTHROPIC_FALLBACK = /^claude-(opus-5|sonnet-5-5|fable-5-1)/;
 
+// Models that aren't for chat, filtered out of OpenAI-compatible lists. Kept
+// light on purpose: the model box is free text, so a missed model can still be typed in.
+const NON_CHAT = /embed|tts|whisper|transcri|speech|moderation|rerank|dall-e|stable-diffusion|flux|sdxl|image|veo|video/i;
+
 /** Returns [{ id, label }] for the provider, newest-looking first where possible. */
-export async function listModels(provider, key) {
+export async function listModels(provider, key, options = {}) {
   if (provider === 'gemini') {
     const body = await request(
       'https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000',
@@ -136,6 +207,15 @@ export async function listModels(provider, key) {
     const body = await request('https://openrouter.ai/api/v1/models', {}, provider);
     return (body.data ?? []).map((m) => ({ id: m.id, label: m.name ?? m.id }));
   }
+  if (provider === 'nanogpt' || provider === 'custom') {
+    const base = baseFor(provider, options);
+    const headers = key ? { authorization: `Bearer ${key}` } : {};
+    const body = await request(endpoint(base, 'models'), { headers }, provider);
+    const list = Array.isArray(body) ? body : body.data ?? body.models ?? [];
+    return list
+      .filter((m) => m?.id && m.available !== false && !NON_CHAT.test(m.id))
+      .map((m) => ({ id: m.id, label: m.name ?? m.id }));
+  }
   throw new AiError(`Unknown provider: ${provider}`);
 }
 
@@ -148,7 +228,7 @@ export function pickDefaultModel(provider, models) {
  * One-shot text generation. Images are optional: `image` ({ mime, data }
  * base64) or `images` (several, in order). Returns the model's text (Markdown).
  */
-export async function generate({ provider, key, model, system, prompt, image, images = [], local }) {
+export async function generate({ provider, key, model, system, prompt, image, images = [], local, baseUrl }) {
   const pics = [...(image ? [image] : []), ...images].filter(Boolean);
   if (provider === 'local') {
     try {
@@ -177,11 +257,17 @@ export async function generate({ provider, key, model, system, prompt, image, im
     return text;
   }
 
-  if (provider === 'openai' || provider === 'openrouter') {
+  if (provider === 'openai' || provider === 'openrouter' || provider === 'nanogpt' || provider === 'custom') {
     const content = [{ type: 'text', text: prompt }, ...pics.map((img) => ({ type: 'image_url', image_url: { url: `data:${img.mime};base64,${img.data}` } }))];
     const url =
-      provider === 'openai' ? 'https://api.openai.com/v1/chat/completions' : 'https://openrouter.ai/api/v1/chat/completions';
-    const headers = { authorization: `Bearer ${key}`, 'content-type': 'application/json' };
+      provider === 'openai'
+        ? 'https://api.openai.com/v1/chat/completions'
+        : provider === 'openrouter'
+          ? 'https://openrouter.ai/api/v1/chat/completions'
+          : endpoint(baseFor(provider, { baseUrl }), 'chat/completions');
+    const headers = { 'content-type': 'application/json' };
+    // A custom server may not need a key.
+    if (key) headers.authorization = `Bearer ${key}`;
     if (provider === 'openrouter') headers['X-Title'] = 'Outlier Lab';
     const body = await request(
       url,

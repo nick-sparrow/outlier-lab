@@ -12,11 +12,15 @@ AI is optional and uses **your own key**, or a [model on your own computer](loca
 | OpenAI | [platform.openai.com/api-keys](https://platform.openai.com/api-keys) | Default `gpt-5.4-mini` |
 | Anthropic Claude | [platform.claude.com/settings/keys](https://platform.claude.com/settings/keys) | Default `claude-opus-5-5` |
 | OpenRouter | [openrouter.ai/keys](https://openrouter.ai/keys) | Hundreds of models from many providers |
+| NanoGPT | [nano-gpt.com/api](https://nano-gpt.com/api) | Many models behind one key. Default model `z-ai/glm-5.3` |
+| Custom (OpenAI-compatible) | Your provider | Any OpenAI-compatible API: enter its base URL, plus a key if it needs one |
 | Local AI (Ollama, LM Studio…) | No key | Runs on your computer: free, private, slower. See the [Local AI guide](local-ai.md). |
 
 1. Choose the provider, paste the key, click **Connect**. Chrome asks permission to contact that provider (the extension can only reach providers you connect).
 2. The model list loads from the provider; pick any model your key can use.
 3. **Describe your channel**: one or two sentences about your niche, size and style. Every AI feature uses it to tailor ideas to you.
+
+**Custom endpoints**: choose **Custom (OpenAI-compatible)** and enter the base URL *including its API prefix*, for example `https://api.groq.com/openai/v1` or `https://api.deepseek.com/v1`. NanoGPT uses `https://api.nano-gpt.com/api/v1` (or just pick the NanoGPT provider). HTTPS only; a server on your computer belongs under Local AI. If the server doesn't list models, type the model name yourself.
 
 **Free vs paid Gemini**: it's the same kind of key either way. The tier comes from whether billing is on for the key's Google Cloud project. The free tier has lower rate limits, and Google may use free-tier prompts to improve its products. Keep that in mind before sending transcripts or comments.
 

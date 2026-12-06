@@ -19,7 +19,7 @@ These pages are also on the website: **[spiritpaper.site/outlier-lab](https://sp
 | [Idea board and projects](guides/idea-board.md) | Plan, script, film, publish and track your own videos |
 | [Scripts, hooks and titles](guides/scripts-and-titles.md) | Transcripts, Script analyzer, Hook library, Title lab, Audience questions |
 | [My channel](guides/my-channel.md) | Google sign-in, your retention curves, analytics, comparison with competitors |
-| [AI assistant](guides/ai-assistant.md) | Connecting Gemini, OpenAI, Claude or OpenRouter, and every AI feature |
+| [AI assistant](guides/ai-assistant.md) | Connecting Gemini, OpenAI, Claude, OpenRouter, NanoGPT or a custom endpoint, and every AI feature |
 | [Local AI](guides/local-ai.md) | Run AI on your own computer with Ollama or LM Studio: what to install, which model |
 | [Data and storage](guides/data-and-storage.md) | Tracking, CSV exports, cleanup, backup and restore |
 | [Audience lab](guides/audience-lab.md) | Avatars of your real audience, for test screenings |

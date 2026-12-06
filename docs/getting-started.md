@@ -30,7 +30,7 @@ You'll now see outlier badges on YouTube thumbnails and a performance panel next
 AI writes breakdowns, outlines, hooks and ideas. Everything else works without it.
 
 1. Open **Settings** (sidebar, or the popup's Settings link).
-2. Choose a provider: Google Gemini (has a free tier), OpenAI, Anthropic Claude, OpenRouter, or Local AI on your own computer (Ollama or LM Studio, no key; see the [Local AI guide](guides/local-ai.md)).
+2. Choose a provider: Google Gemini (has a free tier), OpenAI, Anthropic Claude, OpenRouter, NanoGPT, any other OpenAI-compatible API (Custom), or Local AI on your own computer (Ollama or LM Studio, no key; see the [Local AI guide](guides/local-ai.md)).
 3. Paste your key and click **Connect**. Chrome asks permission to contact that provider.
    Under the provider, Settings says what it does with what you send. Free tiers may use it to improve their models, so for unpublished scripts a paid key or Local AI keeps them private. See [Privacy](reference/privacy.md#ai-providers).
 4. Describe your channel in one or two sentences ("Budget travel vlogs for Gen Z, 12K subs, solo creator filming on a phone"). AI uses this to tailor ideas to you.

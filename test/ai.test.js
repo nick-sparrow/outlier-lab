@@ -85,6 +85,54 @@ test('listModels filters to text models and picks a suggested default', async ()
   assert.equal(ai.pickDefaultModel('openai', [{ id: 'gpt-x' }]), 'gpt-x');
 });
 
+test('nanogpt and custom use their OpenAI-compatible base URLs', async () => {
+  reply = () => ({ body: { choices: [{ message: { content: 'ok' } }] } });
+  await ai.generate({ ...args, provider: 'nanogpt', model: 'z-ai/glm-5.3' });
+  assert.equal(last.url, 'https://api.nano-gpt.com/api/v1/chat/completions');
+  assert.equal(last.init.headers.authorization, 'Bearer k');
+
+  await ai.generate({ ...args, provider: 'custom', key: '', model: 'm', baseUrl: 'https://example.test/openai/v1/' });
+  assert.equal(last.url, 'https://example.test/openai/v1/chat/completions');
+  assert.ok(!('authorization' in last.init.headers), 'a custom server without a key sends no auth header');
+});
+
+test('a custom provider is active without a key once its host is allowed', async () => {
+  const had = globalThis.chrome;
+  const asked = [];
+  globalThis.chrome = {
+    storage: { local: { get: async () => ({ ai: { provider: 'custom', custom: { url: 'https://api.example.test/v1/' }, models: { custom: 'm' }, keys: {} } }) } },
+    permissions: { contains: async ({ origins }) => (asked.push(origins), true) },
+  };
+  const state = await ai.activeAi();
+  assert.equal(state.provider, 'custom');
+  assert.equal(state.key, '');
+  assert.equal(state.baseUrl, 'https://api.example.test/v1');
+  assert.deepEqual(asked[0], ['https://api.example.test/*']);
+  globalThis.chrome = had;
+});
+
+test('custom base URLs keep their path and must be https', () => {
+  assert.equal(ai.normalizeBaseUrl(' https://api.nano-gpt.com/api/v1/ '), 'https://api.nano-gpt.com/api/v1');
+  assert.equal(ai.normalizeBaseUrl('https://example.test'), 'https://example.test');
+  assert.throws(() => ai.normalizeBaseUrl('http://example.test/v1'), /https/);
+  assert.throws(() => ai.normalizeBaseUrl('https://user:pass@example.test/v1'), /username and password/);
+  assert.equal(ai.originFor('https://api.nano-gpt.com/api/v1'), 'https://api.nano-gpt.com/*');
+});
+
+test('custom model lists accept a bare array and skip non-chat or paused models', async () => {
+  reply = () => ({
+    body: [
+      { id: 'chat-model', name: 'Chat Model' },
+      { id: 'text-embedding-3', name: 'Embed' },
+      { id: 'paused-model', available: false },
+    ],
+  });
+  const models = await ai.listModels('custom', '', { baseUrl: 'https://example.test/v1' });
+  assert.deepEqual(models, [{ id: 'chat-model', label: 'Chat Model' }]);
+  assert.equal(last.url, 'https://example.test/v1/models');
+  assert.ok(!('authorization' in last.init.headers));
+});
+
 test('prompts include the stats and the creator niche', () => {
   const idea = { title: 'I tried X', channelTitle: 'Ch', format: 'long', views: 90000, publishedAt: '2026-01-01T00:00:00Z', stats: { multiplier: 4.5, baselineMedian: 20000, percentile: 98, trend: 'growing' } };
   const b = ai.breakdownPrompt(idea, 'cooking for students');

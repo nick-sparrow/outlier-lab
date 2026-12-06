@@ -25,6 +25,17 @@
         </label>
         <p id="provider-privacy" class="muted small"></p>
 
+        <div id="custom-fields" class="field" hidden>
+          <label class="field">
+            <span>Base URL</span>
+            <input id="custom-url" placeholder="https://api.nano-gpt.com/api/v1" spellcheck="false" />
+          </label>
+          <p class="muted small">
+            Any OpenAI-compatible API. Include the API prefix: for example <code>https://api.nano-gpt.com/api/v1</code>
+            or <code>https://api.groq.com/openai/v1</code>. HTTPS only; for a server on this computer, use Local AI.
+          </p>
+        </div>
+
         <div id="local-fields" class="field" hidden>
           <label class="field">
             <span>Server address <a href="https://spiritpaper.site/outlier-lab/docs/guides/local-ai.html" target="_blank" rel="noopener">Setup guide</a></span>
@@ -37,7 +48,7 @@
         </div>
 
         <label class="field" id="key-field">
-          <span>API key <a id="key-link" target="_blank" rel="noopener">Get a key</a></span>
+          <span><span id="key-label">API key</span> <a id="key-link" target="_blank" rel="noopener">Get a key</a></span>
           <div class="inline">
             <input id="key" type="password" autocomplete="off" spellcheck="false" />
             <button id="connect" class="primary">Connect</button>
