@@ -384,7 +384,7 @@ function dig(keyword) {
 async function aiAngles(node, btn) {
   const ai = await activeAi();
   if (!ai) {
-    if (confirm('AI is optional and not set up yet. Open settings to add a Gemini, OpenAI, Claude or OpenRouter key?')) {
+    if (confirm('AI is optional and not set up yet. Open settings to connect a provider?')) {
       chrome.runtime.openOptionsPage();
     }
     return;

@@ -25,6 +25,7 @@
     "https://api.openai.com/*",
     "https://api.anthropic.com/*",
     "https://openrouter.ai/*",
+    "https://api.nano-gpt.com/*",
     "https://*/*",
     "http://localhost/*",
     "http://127.0.0.1/*"

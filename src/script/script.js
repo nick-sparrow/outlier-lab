@@ -347,7 +347,7 @@ function aiResult(title, ai) {
 async function withAi(box, btn, fn) {
   const ai = await activeAi();
   if (!ai) {
-    box.replaceChildren(h('p', { class: 'muted' }, 'AI is optional. Connect Gemini, OpenAI, Claude or OpenRouter in ', h('a', { href: '../options/options.html', target: '_blank' }, 'Settings'), '.'));
+    box.replaceChildren(h('p', { class: 'muted' }, 'AI is optional. Connect a provider in ', h('a', { href: '../options/options.html', target: '_blank' }, 'Settings'), '.'));
     return;
   }
   const label = btn.textContent;

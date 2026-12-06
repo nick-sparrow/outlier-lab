@@ -60,7 +60,7 @@ function setupCard(auth, err) {
       'ol',
       {},
       h('li', {}, 'Enable the ', h('a', { href: 'https://console.cloud.google.com/apis/library/youtubeanalytics.googleapis.com', target: '_blank' }, 'YouTube Analytics API'), ', and check the ', h('a', { href: 'https://console.cloud.google.com/apis/library/youtube.googleapis.com', target: '_blank' }, 'YouTube Data API v3'), ' is enabled too (sign-in uses it to find your channel).'),
-      h('li', {}, 'Open ', h('a', { href: 'https://console.cloud.google.com/auth/overview', target: '_blank' }, 'Google Auth Platform'), ': set an app name and your email, choose ', h('b', {}, 'External'), ', and under ', h('b', {}, 'Audience'), ' add your own Google account as a ', h('b', {}, 'test user'), '.'),
+      h('li', {}, 'Open ', h('a', { href: 'https://console.cloud.google.com/auth/overview', target: '_blank' }, 'Google Auth Platform'), ': set an app name and your email, choose ', h('b', {}, 'External'), ', and under ', h('b', {}, 'Audience'), ' add your own Google account as a ', h('b', {}, 'test user'), '. Owning the project is not enough; the account you sign in with must be on that list.'),
       h('li', {}, 'Under ', h('a', { href: 'https://console.cloud.google.com/auth/clients', target: '_blank' }, 'Clients'), ', create a client of type ', h('b', {}, 'Web application'), ' and add this ', h('b', {}, 'Authorized redirect URI'), ':', h('div', { class: 'row', style: 'margin-top:6px' }, h('code', {}, auth.redirectUri), copyBtn)),
       h('li', {}, 'Paste the client ID here and sign in. Google will say the app is unverified. It\'s your own app, so choose ', h('b', {}, 'Continue'), '.'),
     ),
@@ -222,7 +222,7 @@ function reviewCard(auth, ov, top, pub) {
   btn.addEventListener('click', async () => {
     const ai = await activeAi();
     if (!ai) {
-      box.replaceChildren(h('p', { class: 'muted' }, 'AI is optional. Connect Gemini, OpenAI, Claude or OpenRouter in ', h('a', { href: '../options/options.html', target: '_blank' }, 'Settings'), ' to use it.'));
+      box.replaceChildren(h('p', { class: 'muted' }, 'AI is optional. Connect a provider in ', h('a', { href: '../options/options.html', target: '_blank' }, 'Settings'), ' to use it.'));
       return;
     }
     if (!top.length) {
@@ -644,7 +644,7 @@ async function runAi(box, btn, title, build) {
   const ai = await activeAi();
   if (!ai) {
     box.replaceChildren(
-      h('p', { class: 'muted' }, 'AI is optional. Connect Gemini, OpenAI, Claude or OpenRouter in ', h('a', { href: '../options/options.html', target: '_blank' }, 'Settings'), ' to use it.'),
+      h('p', { class: 'muted' }, 'AI is optional. Connect a provider in ', h('a', { href: '../options/options.html', target: '_blank' }, 'Settings'), ' to use it.'),
     );
     return;
   }

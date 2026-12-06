@@ -10,7 +10,7 @@ Use the same Google Cloud project as your YouTube API key.
 2. Open [Google Auth Platform](https://console.cloud.google.com/auth/overview):
    - set an app name and your email
    - choose **External**
-   - under **Audience**, add your own Google account as a **test user**
+   - under **Audience**, add your own Google account as a **test user**. Being the project owner isn't enough: the exact account you sign in with must be on this list, and it must be in the same project as the client ID.
 3. Open [Clients](https://console.cloud.google.com/auth/clients) → **Create client** → **Web application**. Under **Authorized redirect URIs**, add the address shown on the **My channel** page. It looks like `https://<extension-id>.chromiumapp.org/`, and there's a **Copy** button.
 4. Copy the **Client ID**, paste it on the My channel page, and click **Save & sign in with Google**.
 5. Google warns the app is unverified, because it's your own app. Click **Continue**.

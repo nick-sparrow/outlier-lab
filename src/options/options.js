@@ -38,6 +38,18 @@ const customHost = (url) => {
   }
 };
 
+// Is this host pattern declared optional in the manifest Chrome is running?
+// If not, the extension was updated on disk but not reloaded in chrome://extensions.
+function canRequest(pattern) {
+  const declared = chrome.runtime.getManifest().optional_host_permissions ?? [];
+  if (declared.includes(pattern)) return true;
+  try {
+    return declared.includes(`${new URL(pattern.replace('/*', '')).protocol}//*/*`);
+  } catch {
+    return false;
+  }
+}
+
 function message(text, kind = '') {
   $('ai-msg').className = `msg ${kind}`;
   $('ai-msg').textContent = text;
@@ -66,12 +78,16 @@ async function showProvider() {
   if (local) return showLocal();
   $('key-link').href = info.keyUrl;
   $('custom-url').value = custom ? settings.custom?.url ?? '' : '';
-  $('key').value = '';
+  // Don't clear a key the user has typed but not connected yet: switching
+  // providers used to wipe it, which looked like the key was ignored.
   const saved = settings.keys[p];
   $('key').placeholder = saved ? `Saved (••••${saved.slice(-4)}). Paste a new key to replace it.` : info.keyHint;
   $('model').value = settings.models[p] ?? '';
   fillModels(info.suggested.map((id) => ({ id, label: id })));
   const origins = providerOrigins(p);
+  if (origins.some((origin) => !canRequest(origin))) {
+    return message('Reload Outlier Lab in chrome://extensions: this version needs a host permission the running copy doesn\'t declare yet.', 'err');
+  }
   const granted = origins.length ? await chrome.permissions.contains({ origins }) : false;
   if (custom && !settings.custom?.url) message('Enter the server\'s base URL and click Connect.');
   else if (custom && granted) {
@@ -82,7 +98,7 @@ async function showProvider() {
       settings.models.custom ? 'ok' : '',
     );
   } else if (granted && saved) message(`Connected to ${info.label}.`, 'ok');
-  else if (custom ? settings.custom?.url : saved) message('Click Connect to allow the extension to reach this provider.');
+  else if (custom ? settings.custom?.url : saved) message(`${saved ? 'Key saved. ' : ''}Click Connect to allow the extension to reach this provider.`);
   else message('');
 }
 
@@ -148,11 +164,32 @@ $('provider').addEventListener('change', async (e) => {
   showProvider();
 });
 
+// Save a key as soon as the field is left, so a typed key isn't lost if the
+// user forgets to click Connect (or switches provider first).
+$('key').addEventListener('change', async () => {
+  const key = $('key').value.trim();
+  if (!key) return;
+  settings.keys[settings.provider] = key;
+  await save();
+});
+
+for (const id of ['key', 'custom-url']) {
+  $(id).addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      $('connect').click();
+    }
+  });
+}
+
 $('connect').addEventListener('click', async () => {
   const p = settings.provider;
   const info = PROVIDERS[p];
   const key = $('key').value.trim() || settings.keys[p] || '';
-  if (!key && !info.keyOptional) return message('Paste an API key first.', 'err');
+  if (!key && !info.keyOptional) {
+    $('key').focus();
+    return message('Paste an API key first, then click Connect.', 'err');
+  }
 
   let baseUrl = '';
   if (p === 'custom') {
@@ -163,9 +200,20 @@ $('connect').addEventListener('click', async () => {
     }
   }
   const origins = p === 'custom' ? [originFor(baseUrl)] : info.origins;
+  const missing = origins.find((origin) => !canRequest(origin));
+  if (missing) {
+    return message(`Reload Outlier Lab in chrome://extensions first: this version needs permission for ${missing}.`, 'err');
+  }
+  const host = p === 'custom' ? customHost(baseUrl) : customHost(origins[0].replace('/*', ''));
+  message(`Waiting for Chrome's permission for ${host}…`);
   // Must be the first await so it still counts as a user gesture.
-  const granted = await chrome.permissions.request({ origins });
-  if (!granted) return message('Permission is needed to contact the provider.', 'err');
+  let granted;
+  try {
+    granted = await chrome.permissions.request({ origins });
+  } catch (err) {
+    return message(`Couldn't ask Chrome for host permission: ${err.message}. Reload Outlier Lab in chrome://extensions and try again.`, 'err');
+  }
+  if (!granted) return message('Permission is needed to contact the provider. Click Connect again and choose Allow.', 'err');
   message(p === 'custom' ? 'Checking the server…' : 'Checking key…');
 
   let models = [];

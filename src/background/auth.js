@@ -29,9 +29,12 @@ async function settings() {
 export function parseRedirect(url, expectedState) {
   const params = new URLSearchParams(new URL(url).hash.slice(1));
   if (params.get('error')) {
+    const code = params.get('error');
     throw new AuthError(
-      params.get('error') === 'access_denied' ? 'Sign-in was cancelled.' : `Google sign-in failed: ${params.get('error')}`,
-      params.get('error'),
+      code === 'access_denied'
+        ? 'Sign-in was cancelled, or Google refused access. If the app is in Testing mode, add this Google account under Google Auth Platform → Audience → Test users (even if you own the project), then try again.'
+        : `Google sign-in failed: ${code}`,
+      code,
     );
   }
   if (params.get('state') !== expectedState) throw new AuthError('Sign-in response did not match the request.');

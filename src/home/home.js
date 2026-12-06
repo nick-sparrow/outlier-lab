@@ -1,6 +1,7 @@
 import { mountShell } from '../lib/nav.js';
 import { send, h, fmtNum, fmtMult, tier, ageText, videoUrl } from '../lib/ui.js';
 import { channelGrowth } from '../lib/stats.js';
+import { activeAi } from '../lib/ai.js';
 import { pendingUpdate } from '../lib/versions.js';
 import { guide } from '../lib/guide.js';
 
@@ -33,7 +34,11 @@ const follows = Object.values(s.watchlist ?? {});
 const holes = Object.values(s['explore:index'] ?? {}).filter((n) => !n.parentId).sort((a, b) => b.updatedAt - a.updatedAt);
 const webs = Object.entries(s).filter(([k]) => k.startsWith('vw:')).map(([, w]) => w).sort((a, b) => b.updatedAt - a.updatedAt);
 const projects = Object.values(s.projects ?? {});
-const aiReady = !!s.ai?.keys?.[s.ai?.provider];
+// Same test every AI button uses: a key, a model and permission for the host.
+let aiReady = false;
+try {
+  aiReady = !!(await activeAi());
+} catch {}
 
 const steps = [
   [!!s.apiKey, 'Add your YouTube API key', 'popup', 'Open the extension popup'],

@@ -420,7 +420,7 @@ $('remix').addEventListener('click', async () => {
 async function requireAi() {
   const ai = await activeAi();
   if (ai) return ai;
-  if (confirm('AI isn\'t set up yet. Open settings to add a Gemini, OpenAI, Claude or OpenRouter key?')) {
+  if (confirm('AI isn\'t set up yet. Open settings to connect a provider?')) {
     chrome.runtime.openOptionsPage();
   }
   return null;
